@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Маршрут изменился · ИИ перестраивает путь</title>
+<style>
+  :root{
+    --bg:#050a10; --panel:#0b1621; --panel2:#0d1a27;
+    --line:#1a2b3a; --line2:#22384b; --text:#e9f2fa;
+    --muted:#8aa1b5; --dim:#5d7488;
+    --base:#ff5f6d; --ai:#3ee08b; --target:#7fc8ff; --payload:#ffb547;
+    --mono:Consolas,"Cascadia Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0; color:var(--text);
+    background:
+      radial-gradient(1200px 700px at 18% -10%, rgba(38,110,180,.16), transparent 60%),
+      radial-gradient(900px 600px at 92% 110%, rgba(38,220,140,.08), transparent 60%),
+      var(--bg);
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;
+    overflow:hidden; -webkit-font-smoothing:antialiased;
+  }
+  body::before{
+    content:"";position:fixed;inset:0;pointer-events:none;z-index:0;opacity:.32;
+    background-image:linear-gradient(rgba(127,200,255,.035) 1px,transparent 1px),linear-gradient(90deg,rgba(127,200,255,.035) 1px,transparent 1px);
+    background-size:48px 48px;
+    mask-image:radial-gradient(1200px 700px at 50% 0%,#000 20%,transparent 80%);
+    -webkit-mask-image:radial-gradient(1200px 700px at 50% 0%,#000 20%,transparent 80%);
+  }
+  .app{
+    position:relative;z-index:1;
+    height:100vh; display:grid; gap:12px; padding:14px 16px;
+    grid-template-columns:minmax(0,1fr) minmax(0,1fr) 304px;
+    grid-template-rows:auto minmax(240px,1fr) 172px auto;
+    grid-template-areas:
+      "head head head"
+      "base ai side"
+      "log  log side"
+      "ctrl ctrl ctrl";
+  }
+
+  header{grid-area:head;display:flex;align-items:flex-start;justify-content:space-between;gap:20px;padding:0 2px}
+  .head-left{display:flex;align-items:flex-start;gap:14px;min-width:0}
+  .logo-tile{
+    width:52px;height:52px;flex:0 0 auto;position:relative;border-radius:15px;overflow:hidden;
+    display:grid;place-items:center;
+    background:linear-gradient(145deg,rgba(62,224,139,.18),rgba(127,200,255,.10) 55%,rgba(255,181,71,.10));
+    border:1px solid rgba(127,200,255,.34);
+    box-shadow:0 0 26px -8px rgba(62,224,139,.55), inset 0 1px 0 rgba(255,255,255,.16);
+  }
+  .logo-fallback{
+    font-size:16px;font-weight:800;letter-spacing:-.05em;
+    background:linear-gradient(135deg,#eafff4,#8fe9ba 55%,#69c8ff);
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+    text-shadow:0 0 18px rgba(62,224,139,.35);
+  }
+  .logo-tile img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;padding:6px}
+  .head-copy{min-width:0}
+  .brand{display:flex;align-items:center;gap:7px;font-size:10.5px;letter-spacing:.18em;text-transform:uppercase;color:var(--dim);font-weight:600}
+  .brand::before{content:"";width:5px;height:5px;border-radius:50%;background:var(--ai);box-shadow:0 0 9px rgba(62,224,139,.9)}
+  h1{margin:4px 0 3px;font-size:23px;line-height:1.12;letter-spacing:-.015em;background:linear-gradient(92deg,#f2f8fd,#cfe6dc 62%,#a7e8c4);-webkit-background-clip:text;background-clip:text;color:transparent}
+  h1 span{color:var(--ai);-webkit-text-fill-color:var(--ai);text-shadow:0 0 26px rgba(62,224,139,.22)}
+  .sub{margin:0;font-size:12.5px;color:var(--muted);max-width:930px;line-height:1.42}
+  .sub b{color:#d7e7f4;font-weight:600}
+  .head-right{text-align:right;flex:0 0 auto;display:flex;flex-direction:column;align-items:flex-end;gap:5px}
+  .route-pill{
+    font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#b8e9cf;
+    padding:4px 10px;border-radius:999px;border:1px solid rgba(62,224,139,.32);
+    background:rgba(30,120,80,.12);white-space:nowrap;
+    box-shadow:0 0 22px -10px rgba(62,224,139,.5);
+  }
+  .clock{font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .clock b{color:var(--text);font-weight:600}
+  .toast{
+    position:fixed;top:10px;right:16px;z-index:20;pointer-events:none;
+    padding:5px 12px;border-radius:999px;border:1px solid rgba(127,200,255,.30);
+    background:rgba(7,18,28,.94);color:var(--target);
+    font-size:11px;font-weight:500;line-height:1.25;white-space:nowrap;
+    max-width:calc(100vw - 32px);overflow:hidden;text-overflow:ellipsis;
+    box-shadow:0 14px 34px -20px #000,0 0 24px -14px rgba(127,200,255,.8);
+    opacity:0;transform:translateY(-4px);transition:opacity .25s,transform .25s;
+  }
+  .toast.show{opacity:1;transform:translateY(0)}
+
+  .panel{
+    background:linear-gradient(180deg,rgba(16,30,44,.96),rgba(9,19,29,.97));
+    border:1px solid var(--line); border-radius:16px;
+    display:flex;flex-direction:column;min-height:0;overflow:hidden;position:relative;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.045), 0 22px 48px -32px rgba(0,0,0,.95);
+  }
+  .panel::after{
+    content:"";position:absolute;left:18px;right:18px;top:0;height:1px;pointer-events:none;
+    background:linear-gradient(90deg,transparent,rgba(255,255,255,.18),transparent);
+  }
+  .panel.base{grid-area:base;border-color:#3a2027;box-shadow:inset 0 1px 0 rgba(255,255,255,.045), 0 0 42px -26px rgba(255,95,109,.55), 0 22px 48px -32px #000}
+  .panel.ai{grid-area:ai;border-color:#1c3b30;box-shadow:inset 0 1px 0 rgba(255,255,255,.045), 0 0 42px -26px rgba(62,224,139,.55), 0 22px 48px -32px #000}
+  .panel-head{display:flex;align-items:center;gap:10px;padding:8px 12px;border-bottom:1px solid var(--line);min-height:42px}
+  .panel-head .dot{width:9px;height:9px;border-radius:50%;flex:0 0 auto}
+  .panel.base .dot{background:var(--base);box-shadow:0 0 12px rgba(255,95,109,.8)}
+  .panel.ai .dot{background:var(--ai);box-shadow:0 0 12px rgba(62,224,139,.8)}
+  .panel-head h2{margin:0;font-size:13px;font-weight:600;color:#d8e6f2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1 1 auto}
+  .tags{display:flex;align-items:center;gap:6px;flex:0 0 auto}
+  .chip{font-size:11.5px;font-variant-numeric:tabular-nums;padding:3px 8px;border-radius:999px;border:1px solid var(--line2);color:#cfe0ee;background:rgba(255,255,255,.03);white-space:nowrap}
+  .chip b{font-weight:700}
+  .panel.base .chip b{color:var(--base)}
+  .panel.ai .chip b{color:var(--ai)}
+  .chip.status{font-size:11px}
+  .chip.status.bad{color:#ff9aa4;border-color:#5c2a33;background:rgba(255,95,109,.10)}
+  .chip.status.warn{color:#ffce8a;border-color:#5c4526;background:rgba(255,181,71,.08)}
+  .chip.status.ok{color:#9ff0c6;border-color:#23694a;background:rgba(35,180,110,.08)}
+  .scene{position:relative;flex:1;min-height:150px;cursor:crosshair;touch-action:none}
+  .scene canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+
+  aside{grid-area:side;display:flex;flex-direction:column;gap:12px;min-height:0;overflow:hidden}
+  .card{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:16px;padding:12px 14px;min-height:0}
+  .card h3{margin:0 0 8px;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim);font-weight:600}
+  .prog{margin-top:8px}
+  .prog:first-of-type{margin-top:2px}
+  .prog-head{display:flex;justify-content:space-between;font-size:12px;color:var(--muted)}
+  .prog-head b{font-variant-numeric:tabular-nums;color:#d8e6f2;font-weight:600}
+  .prog-head .l-base{color:#ff8b95}
+  .prog-head .l-ai{color:#7ee9ab}
+  .bar{height:7px;border-radius:99px;background:rgba(255,255,255,.06);overflow:hidden;margin-top:4px}
+  .bar i{display:block;height:100%;width:0;border-radius:99px;transition:width .12s linear}
+  .bar i.base{background:linear-gradient(90deg,#a8323e,#ff5f6d)}
+  .bar i.ai{background:linear-gradient(90deg,#1c7a4c,#3ee08b)}
+  .prog-sub{margin-top:3px;font-size:10.5px;color:var(--dim);font-variant-numeric:tabular-nums}
+  .stat-row{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--muted);padding:4px 0;border-bottom:1px dashed rgba(120,160,200,.10)}
+  .stat-row:last-child{border-bottom:0}
+  .stat-row b{color:#d8e6f2;font-variant-numeric:tabular-nums;font-weight:600;text-align:right}
+  .note{font-size:11.5px;line-height:1.5;color:var(--dim);margin:0 0 8px}
+  .note:last-child{margin-bottom:0}
+  .note b{color:#a9c0d2;font-weight:600}
+  .side-fill{flex:1;overflow:hidden}
+
+  .log-card{
+    grid-area:log;display:flex;flex-direction:column;min-height:0;overflow:hidden;
+    background:#04090e;border:1px solid #142433;border-radius:14px;
+    box-shadow:inset 0 0 40px rgba(0,0,0,.5);
+  }
+  .log-head{display:flex;align-items:center;gap:12px;padding:6px 12px;border-bottom:1px solid #10202d;min-height:32px;background:rgba(10,22,33,.7)}
+  .log-head h3{margin:0;font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:#54697c;font-weight:600}
+  .log-head .live{margin-left:2px;width:7px;height:7px;border-radius:50%;background:var(--ai);box-shadow:0 0 9px rgba(62,224,139,.9);animation:pulse 1.1s infinite}
+  @keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(.72)}}
+  .log-meters{margin-left:auto;display:flex;gap:14px;font-size:10.5px;color:#54697c;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .log-meters b{color:#8fb3c9;font-weight:600}
+  .log-body{flex:1;overflow-y:auto;padding:5px 12px 8px;font-family:var(--mono);font-size:11.5px;line-height:1.6;color:#93a9bb;scrollbar-width:none}
+  .log-body::-webkit-scrollbar{display:none}
+  .log-line{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .log-line .lt{color:#3a5164;margin-right:8px}
+  .log-line .tag{display:inline-block;min-width:88px;margin-right:8px}
+  .tag.scan{color:#63c8ff}.tag.sensor{color:#7fe3d0}.tag.ctrl{color:#3ee08b}
+  .tag.status{color:#9fb8cc}.tag.plan{color:#b79bff}.tag.map{color:#ffb547}
+  .tag.event{color:#ffcf7a}.tag.base{color:#ff5f6d}.tag.sys{color:#dfeaf4}.tag.err{color:#ff5f6d}
+
+  .controls{grid-area:ctrl;display:flex;gap:10px;align-items:stretch}
+  .btn{
+    appearance:none;border:1px solid var(--line2);background:linear-gradient(180deg,#132334,#0e1926);
+    color:var(--text);border-radius:13px;padding:9px 14px 9px 11px;display:flex;align-items:center;gap:10px;
+    cursor:pointer;font-family:inherit;font-size:13.5px;font-weight:500;letter-spacing:.01em;
+    transition:border-color .15s,transform .06s,background .15s;box-shadow:0 10px 24px -18px #000;min-height:54px;
+  }
+  .btn:hover{border-color:#3a5a76;background:linear-gradient(180deg,#17293c,#101d2b)}
+  .btn:active{transform:translateY(1px)}
+  .btn:focus-visible{outline:2px solid var(--target);outline-offset:2px}
+  .btn .key{font-size:11px;font-weight:700;color:#9fb8cc;background:#0a1520;border:1px solid #24394c;border-radius:7px;min-width:22px;height:22px;display:flex;align-items:center;justify-content:center;font-variant-numeric:tabular-nums;flex:0 0 auto}
+  .btn .ico{width:20px;height:20px;flex:0 0 auto;opacity:.9}
+  .btn .lbl{display:flex;flex-direction:column;align-items:flex-start;line-height:1.15}
+  .btn .lbl small{font-size:10.5px;color:var(--dim);font-weight:500;letter-spacing:.02em}
+  .btn.a-wall{border-color:#453120}.btn.a-wall:hover{border-color:#78522a;box-shadow:0 0 26px -14px rgba(255,181,71,.7)}
+  .btn.a-rock{border-color:#3d3526}.btn.a-rock:hover{border-color:#6b5c3a;box-shadow:0 0 26px -14px rgba(255,181,71,.55)}
+  .btn.a-route{border-color:#234455;background:linear-gradient(180deg,#10283a,#0c1a27)}
+  .btn.a-route:hover{border-color:#3d7a9b;box-shadow:0 0 26px -12px rgba(127,200,255,.7)}
+  .btn.a-route .lbl,.btn.a-route .key{color:#d6eefc}
+  .btn.a-route .ico{filter:drop-shadow(0 0 6px rgba(127,200,255,.4))}
+  .btn.ghost{color:var(--muted)}
+  .spacer{flex:1}
+  .draw-tip{margin-left:12px;font-size:10.5px;color:#4e6578;white-space:nowrap}
+  .draw-tip b{color:#7d97ab;font-weight:600}
+
+  @media (max-width:1450px){
+    .controls{gap:9px}
+    .btn{padding:8px 12px;gap:9px;font-size:13px;min-height:50px}
+    .btn .lbl small{display:none}
+    .btn .ico{width:18px;height:18px}
+  }
+  @media (max-width:1120px){
+    .app{
+      grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+      grid-template-rows:auto minmax(230px,1fr) 138px auto;
+      grid-template-areas:"head head" "base ai" "log log" "ctrl ctrl";
+      gap:10px;padding:12px;
+    }
+    aside{display:none}
+    .panel-head{min-height:38px;padding:6px 10px}
+    .panel-head h2{font-size:12.5px}
+    .chip{font-size:10.5px;padding:2px 7px}
+    .controls{flex-wrap:nowrap;gap:8px}
+    .btn{min-height:48px;padding:7px 11px;gap:8px;font-size:12.5px;border-radius:11px}
+    .btn .lbl small{display:none}
+    .btn .ico{width:17px;height:17px}
+    header{gap:12px}
+    .head-left{gap:10px}
+    .logo-tile{width:42px;height:42px;border-radius:12px}
+    .logo-fallback{font-size:13px}
+    .brand{font-size:9.5px}
+    h1{font-size:19px}
+    .sub{font-size:11px}
+    .route-pill{display:none}
+    .log-body{font-size:10.5px;line-height:1.55}
+    .log-line .tag{min-width:78px}
+    .log-meters{gap:10px;font-size:10px}
+  }
+  @media (max-width:790px){
+    .controls{flex-wrap:wrap}
+    .controls .btn{flex:1 1 auto;justify-content:center}
+  }
+  @media (max-width:760px){
+    body{overflow:auto}
+    .app{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 300px 300px 120px auto;
+      grid-template-areas:"head" "base" "ai" "log" "ctrl";height:auto;min-height:100vh}
+    .controls{flex-wrap:wrap}
+    .sub{display:none}
+    .draw-tip{display:none}
+    .logo-tile{width:38px;height:38px}
+    h1{font-size:17px}
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <header>
+    <div class="head-left">
+      <div class="logo-tile" title="КИИМО · демо-стенд">
+        <span class="logo-fallback">КИ</span>
+        <img src="logo.png" alt="КИИМО" onerror="if(!this.dataset.f){this.dataset.f='1';this.src='logo.svg';}else{this.remove();}">
+      </div>
+      <div class="head-copy">
+        <div class="brand">КИИМО · демо-стенд</div>
+        <h1>Маршрут поменялся — <span>ИИ уже перестроил путь</span></h1>
+        <p class="sub">Два одинаковых робота едут по одному маршруту. <b>Слева</b> — карта загружена заранее, сенсоров нет. <b>Справа</b> — ИИ сканирует пространство, обходит препятствия и возвращается на маршрут. Нажмите <b>3</b> — схема резко изменится.</p>
+      </div>
+    </div>
+    <div class="head-right">
+      <div class="route-pill" id="routeChip">схема A</div>
+      <div class="clock">t = <b id="clock">0.0</b> с</div>
+      <div class="toast" id="toast"></div>
+    </div>
+  </header>
+
+  <section class="panel base">
+    <div class="panel-head">
+      <span class="dot"></span>
+      <h2>Классика · без сенсоров</h2>
+      <div class="tags">
+        <span class="chip status" id="stBase">по маршруту</span>
+        <span class="chip">v <b id="spBase">0.0</b></span>
+      </div>
+    </div>
+    <div class="scene"><canvas id="cvBase"></canvas></div>
+  </section>
+
+  <section class="panel ai">
+    <div class="panel-head">
+      <span class="dot"></span>
+      <h2>ИИ · сенсоры и A*</h2>
+      <div class="tags">
+        <span class="chip status ok" id="stAI">по маршруту</span>
+        <span class="chip">v <b id="spAI">0.0</b></span>
+      </div>
+    </div>
+    <div class="scene"><canvas id="cvAI"></canvas></div>
+  </section>
+
+  <aside>
+    <div class="card">
+      <h3>Прогресс круга</h3>
+      <div class="prog">
+        <div class="prog-head"><span class="l-base">классика</span><b id="pctBase">0%</b></div>
+        <div class="bar"><i class="base" id="barBase"></i></div>
+        <div class="prog-sub" id="subBase">круг 1 · 0.0 м</div>
+      </div>
+      <div class="prog">
+        <div class="prog-head"><span class="l-ai">ИИ</span><b id="pctAI">0%</b></div>
+        <div class="bar"><i class="ai" id="barAI"></i></div>
+        <div class="prog-sub" id="subAI">круг 1 · 0.0 м</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Поток данных</h3>
+      <div class="stat-row"><span>сканирование</span><b><span id="statRays">0</span> лучей/с</b></div>
+      <div class="stat-row"><span>журнал</span><b><span id="statLines">0</span> строк/с</b></div>
+      <div class="stat-row"><span>целей в поле</span><b id="statTargets">0</b></div>
+      <div class="stat-row"><span>последний план</span><b id="statPlan">—</b></div>
+    </div>
+
+    <div class="card side-fill">
+      <h3>Как это работает</h3>
+      <p class="note"><b>Классика</b> хранит маршрут из памяти и не смотрит по сторонам: если на пути появилось препятствие — аварийный стоп.</p>
+      <p class="note"><b>ИИ</b> 20 раз в секунду сканирует пространство 21 лучом, обновляет карту и перестраивает путь алгоритмом A*, а потом возвращается на маршрут.</p>
+      <p class="note"><b>Смена схемы.</b> Клавиша <b>3</b> перестраивает дорогу на ходу. Классика остаётся на записанной схеме, ИИ принимает новую и ищет путь к ней.</p>
+    </div>
+  </aside>
+
+  <section class="log-card">
+    <div class="log-head">
+      <span class="live"></span>
+      <h3>Поток решений ИИ · реальное время</h3>
+      <div class="log-meters">
+        <span><b id="logRate">0</b> строк/с</span>
+        <span><b id="rayRate">0</b> лучей/с</span>
+      </div>
+      <span class="draw-tip" title="Рисуйте мышью прямо на карте — препятствие появится у обоих роботов"><b>мышь</b> — рисовать</span>
+    </div>
+    <div class="log-body" id="logBody"></div>
+  </section>
+
+  <div class="controls">
+    <button class="btn a-wall" id="btnWall" title="Обвал: стена перекрывает маршрут (клавиша 1)">
+      <span class="key">1</span>
+      <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="#ffb547" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20h18"/><path d="M4 20V9l5-3 4 3 4-3 3 3v11"/><path d="M9 20v-5h3v5"/></svg>
+      <span class="lbl">Обвал<small>стена на маршруте</small></span>
+    </button>
+    <button class="btn a-rock" id="btnRocks" title="Камнепад: россыпь камней на маршруте (клавиша 2)">
+      <span class="key">2</span>
+      <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="#c9a06a" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m7 19-3-4 2-4 4-1 3 3-1 4-5 2Z"/><path d="m15 9-1-3 3-2 3 2v3l-3 1-2-1Z"/></svg>
+      <span class="lbl">Камнепад<small>россыпь препятствий</small></span>
+    </button>
+    <button class="btn a-route" id="btnRoute" title="Резко сменить схему маршрута на ходу (клавиша 3)">
+      <span class="key">3</span>
+      <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="#7fc8ff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19c0-4 4-4 4-8s-2-4-2-6"/><path d="M8 19c0-4 4-4 4-8s4-4 4-8" opacity=".55"/><path d="M14 19c0-3 2-3 2-6s-2-3-2-5" opacity=".9"/><path d="M19 19h1"/><circle cx="6" cy="4" r="1.2"/></svg>
+      <span class="lbl">Новый маршрут<small>дорога перестроится</small></span>
+    </button>
+    <button class="btn ghost" id="btnClear" title="Убрать все препятствия (клавиша C)">
+      <span class="key">C</span>
+      <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="#9fb8cc" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16"/><path d="M9 7V5h6v2"/><path d="M6 7l1 13h10l1-13"/></svg>
+      <span class="lbl">Очистить<small>убрать препятствия</small></span>
+    </button>
+    <div class="spacer"></div>
+    <button class="btn ghost" id="btnPause" title="Пауза (пробел)">
+      <span class="key">␣</span>
+      <span class="lbl">Пауза<small id="pauseState">идёт</small></span>
+    </button>
+    <button class="btn ghost" id="btnReset" title="Сбросить сцену (R)">
+      <span class="key">R</span>
+      <span class="lbl">Сброс<small>начать заново</small></span>
+    </button>
+  </div>
+
+</div>
+<script src="app.js"></script>
+<script src="ui.js"></script>
+</body>
+</html>

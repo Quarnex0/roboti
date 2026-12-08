@@ -1,0 +1,1114 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Адаптивное управление роботом · демо</title>
+<style>
+  :root{
+    --bg:#050a10;
+    --bg2:#08111a;
+    --panel:#0b1621;
+    --panel2:#0d1a27;
+    --line:#1a2b3a;
+    --line2:#22384b;
+    --text:#e9f2fa;
+    --muted:#8aa1b5;
+    --dim:#5d7488;
+    --base:#ff5f6d;
+    --ai:#3ee08b;
+    --target:#7fc8ff;
+    --payload:#ffb547;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;
+    background:
+      radial-gradient(1200px 700px at 18% -10%, rgba(38,110,180,.16), transparent 60%),
+      radial-gradient(900px 600px at 92% 110%, rgba(38,220,140,.08), transparent 60%),
+      var(--bg);
+    color:var(--text);
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;
+    overflow:hidden;
+    -webkit-font-smoothing:antialiased;
+  }
+  .app{
+    height:100vh;
+    display:grid;
+    grid-template-columns:minmax(0,1fr) minmax(0,1fr) 252px;
+    grid-template-rows:auto minmax(0,1fr) 148px auto;
+    grid-template-areas:
+      "head head head"
+      "base ai side"
+      "chart chart side"
+      "ctrl ctrl ctrl";
+    gap:12px;
+    padding:14px 16px 14px;
+  }
+
+  /* ---------- header ---------- */
+  header{grid-area:head;display:flex;align-items:flex-end;justify-content:space-between;gap:20px;padding:0 2px}
+  .brand{font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--dim);font-weight:600}
+  h1{margin:3px 0 2px;font-size:23px;line-height:1.15;letter-spacing:-.01em}
+  h1 span{color:var(--ai)}
+  .sub{margin:0;font-size:12.5px;color:var(--muted);max-width:820px}
+  .sub b{color:#cfe0ee;font-weight:600}
+  .head-right{text-align:right;flex:0 0 auto}
+  .clock{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .clock b{color:var(--text);font-weight:600}
+  .toast{min-height:18px;margin-top:4px;font-size:12px;color:var(--target);opacity:0;transition:opacity .25s}
+  .toast.show{opacity:1}
+
+  /* ---------- panels ---------- */
+  .panel{
+    background:linear-gradient(180deg,var(--panel2),var(--panel));
+    border:1px solid var(--line);
+    border-radius:16px;
+    display:flex;flex-direction:column;min-height:0;overflow:hidden;
+    position:relative;
+    box-shadow:0 18px 40px -30px rgba(0,0,0,.9);
+  }
+  .panel.base{grid-area:base;border-color:#3a2027}
+  .panel.ai{grid-area:ai;border-color:#1c3b30}
+  .panel-head{
+    display:flex;align-items:center;gap:10px;
+    padding:9px 14px;border-bottom:1px solid var(--line);
+    min-height:44px;
+  }
+  .panel-head .dot{width:9px;height:9px;border-radius:50%;flex:0 0 auto}
+  .panel.base .dot{background:var(--base);box-shadow:0 0 12px rgba(255,95,109,.8)}
+  .panel.ai .dot{background:var(--ai);box-shadow:0 0 12px rgba(62,224,139,.8)}
+  .panel-head h2{margin:0;font-size:13.5px;font-weight:600;letter-spacing:.01em;color:#d8e6f2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1 1 auto}
+  .panel-head .tags{margin-left:auto;display:flex;align-items:center;gap:8px;flex:0 0 auto}
+  .chip{
+    font-size:12px;font-variant-numeric:tabular-nums;
+    padding:3px 9px;border-radius:999px;border:1px solid var(--line2);
+    color:#cfe0ee;background:rgba(255,255,255,.03);white-space:nowrap;
+  }
+  .panel.base .chip b{color:var(--base)}
+  .panel.ai .chip b{color:var(--ai)}
+  .chip b{font-weight:700}
+  .scene{position:relative;flex:1;min-height:200px}
+  .scene canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+
+  /* ---------- sidebar ---------- */
+  aside{
+    grid-area:side;display:flex;flex-direction:column;gap:12px;min-height:0;
+  }
+  .card{
+    background:linear-gradient(180deg,var(--panel2),var(--panel));
+    border:1px solid var(--line);border-radius:16px;
+    padding:13px 14px;
+  }
+  .card h3{margin:0 0 2px;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim);font-weight:600}
+  .mass-big{display:flex;align-items:baseline;gap:7px;margin-top:8px}
+  .mass-big #massVal{font-size:30px;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums;color:var(--ai)}
+  .mass-big .unit{font-size:13px;color:var(--muted)}
+  .mass-truth{font-size:11.5px;color:var(--muted);margin-top:2px}
+  .mass-truth b{color:var(--payload);font-weight:600;font-variant-numeric:tabular-nums}
+  .mass-spark{position:relative;height:74px;margin-top:8px;border-radius:9px;background:rgba(3,9,15,.55);border:1px solid #142331;overflow:hidden}
+  .mass-spark canvas{position:absolute;inset:0;width:100%;height:100%}
+  .learn-chip{
+    display:flex;align-items:center;gap:8px;margin-top:12px;
+    font-size:12px;color:var(--muted);
+    border:1px solid var(--line2);border-radius:999px;padding:6px 11px;
+    width:fit-content;
+  }
+  .learn-chip .dot{width:7px;height:7px;border-radius:50%;background:#3a5062;transition:background .2s}
+  .learn-chip.on{color:#9ff0c6;border-color:#23694a;background:rgba(35,180,110,.08)}
+  .learn-chip.on .dot{background:var(--ai);box-shadow:0 0 10px rgba(62,224,139,.9);animation:pulse 1s infinite}
+  @keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.45;transform:scale(.75)}}
+  .note{font-size:11.5px;line-height:1.5;color:var(--dim);margin:0}
+  .note b{color:#a9c0d2;font-weight:600}
+  .side-fill{flex:1}
+
+  /* ---------- chart ---------- */
+  .chart-card{
+    grid-area:chart;background:linear-gradient(180deg,var(--panel2),var(--panel));
+    border:1px solid var(--line);border-radius:16px;
+    display:flex;flex-direction:column;min-height:0;overflow:hidden;
+  }
+  .chart-head{display:flex;align-items:center;gap:14px;padding:8px 14px;border-bottom:1px solid var(--line);min-height:38px}
+  .chart-head h3{margin:0;font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);font-weight:600}
+  .legend{display:flex;gap:14px;margin-left:auto;font-size:11.5px;color:var(--muted)}
+  .legend i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+  .legend .l-base i{background:var(--base)}
+  .legend .l-ai i{background:var(--ai)}
+  .chart-body{position:relative;flex:1;min-height:0}
+  .chart-body canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+
+  /* ---------- controls ---------- */
+  .controls{
+    grid-area:ctrl;display:flex;gap:10px;align-items:stretch;
+  }
+  .btn{
+    appearance:none;border:1px solid var(--line2);background:linear-gradient(180deg,#132334,#0e1926);
+    color:var(--text);border-radius:13px;padding:10px 15px 10px 12px;
+    display:flex;align-items:center;gap:11px;cursor:pointer;
+    font-family:inherit;font-size:14px;font-weight:500;letter-spacing:.01em;
+    transition:border-color .15s,transform .06s,background .15s;
+    box-shadow:0 10px 24px -18px #000;
+    min-height:56px;
+  }
+  .btn:hover{border-color:#3a5a76;background:linear-gradient(180deg,#17293c,#101d2b)}
+  .btn:active{transform:translateY(1px)}
+  .btn:focus-visible{outline:2px solid var(--target);outline-offset:2px}
+  .btn .key{
+    font-size:11px;font-weight:700;color:#9fb8cc;background:#0a1520;border:1px solid #24394c;
+    border-radius:7px;min-width:22px;height:22px;display:flex;align-items:center;justify-content:center;
+    font-variant-numeric:tabular-nums;flex:0 0 auto;
+  }
+  .btn .ico{width:20px;height:20px;flex:0 0 auto;opacity:.9}
+  .btn.accent-payload{border-color:#4a3620}
+  .btn.accent-payload:hover{border-color:#7a5527}
+  .btn.accent-friction{border-color:#2a3a4c}
+  .btn.accent-push{border-color:#3c2536}
+  .btn.accent-push:hover{border-color:#6a3657}
+  .btn.ghost{color:var(--muted)}
+  .btn .lbl{display:flex;flex-direction:column;align-items:flex-start;line-height:1.15}
+  .btn .lbl small{font-size:10.5px;color:var(--dim);font-weight:500;letter-spacing:.02em}
+  .spacer{flex:1}
+  .hint{
+    display:flex;align-items:center;gap:8px;color:var(--dim);font-size:11.5px;padding-right:4px;
+    text-align:right;line-height:1.4;max-width:280px;
+  }
+  .hint b{color:#a9c0d2}
+
+  @media (max-width:1120px){
+    .app{grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+      grid-template-rows:auto minmax(250px,1fr) 112px auto;
+      grid-template-areas:"head head" "base ai" "chart chart" "ctrl ctrl";
+      gap:10px;padding:12px}
+    .chart-head{min-height:30px;padding:5px 12px}
+    aside{display:none}
+    .scene{min-height:0}
+    .panel-head{min-height:40px;padding:7px 11px}
+    .panel-head h2{font-size:12.5px}
+    .chip{font-size:11px;padding:2px 7px}
+    .controls{flex-wrap:nowrap;gap:8px}
+    .btn{min-height:50px;padding:8px 11px;gap:8px;font-size:13px;border-radius:11px}
+    .btn .lbl small{display:none}
+    .btn .ico{width:17px;height:17px}
+    .hint{display:none}
+    h1{font-size:20px}
+    .sub{font-size:11.5px}
+    .toast{font-size:11px}
+  }
+  @media (max-width:760px){
+    body{overflow:auto}
+    .app{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 320px 320px 120px auto;
+      grid-template-areas:"head" "base" "ai" "chart" "ctrl";height:auto;min-height:100vh}
+    .controls{flex-wrap:wrap}
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <header>
+    <div>
+      <div class="brand">демо · адаптивное управление</div>
+      <h1>ИИ учится управлять роботом <span>за секунду</span></h1>
+      <p class="sub">Один и тот же манипулятор. <b>Слева</b> — классический контур с фиксированной моделью. <b>Справа</b> — тот же контур, но ИИ-слой онлайн оценивает неизвестную динамику и подстраивает моменты. Всё считается локально, без интернета и API.</p>
+    </div>
+    <div class="head-right">
+      <div class="clock">t = <b id="clock">0.0</b> с</div>
+      <div class="toast" id="toast"></div>
+    </div>
+  </header>
+
+  <section class="panel base">
+    <div class="panel-head">
+      <span class="dot"></span>
+      <h2>Классика · фиксированная модель</h2>
+      <div class="tags"><span class="chip">ошибка <b id="errBase">0.0</b> см</span></div>
+    </div>
+    <div class="scene"><canvas id="cvBase"></canvas></div>
+  </section>
+
+  <section class="panel ai">
+    <div class="panel-head">
+      <span class="dot"></span>
+      <h2>ИИ · адаптация онлайн</h2>
+      <div class="tags">
+        <span class="chip">m̂ <b id="massChip">0.00</b> кг</span>
+        <span class="chip">ошибка <b id="errAI">0.0</b> см</span>
+      </div>
+    </div>
+    <div class="scene"><canvas id="cvAI"></canvas></div>
+  </section>
+
+  <aside>
+    <div class="card">
+      <h3>Что выучил ИИ</h3>
+      <div class="mass-big"><span id="massVal">0.00</span><span class="unit">кг масса груза</span></div>
+      <div class="mass-truth">истинная масса: <b id="massTrue">0.0 кг</b></div>
+      <div class="mass-spark"><canvas id="cvMass"></canvas></div>
+      <div class="learn-chip" id="learnChip"><span class="dot"></span><span id="learnText">модель стабильна</span></div>
+    </div>
+
+    <div class="card side-fill">
+      <h3>Как это работает</h3>
+      <p class="note">
+        Робот не знает массу груза и трение. По ошибке слежения адаптивный закон
+        (MRAC) <b>на ходу подстраивает параметры модели</b> — это и есть онлайн-обучение.
+        Никаких серверов: вся математика считается локально в браузере.
+      </p>
+      <p class="note" style="margin-top:10px">
+        Нажмите <b>1</b>, <b>2</b> или <b>3</b> и смотрите на график ошибки.
+        Сброс — <b>R</b>, пауза — <b>пробел</b>.
+      </p>
+    </div>
+  </aside>
+
+  <section class="chart-card">
+    <div class="chart-head">
+      <h3>Ошибка схвата, см</h3>
+      <div class="legend">
+        <span class="l-base"><i></i>классика</span>
+        <span class="l-ai"><i></i>ИИ</span>
+      </div>
+    </div>
+    <div class="chart-body"><canvas id="cvErr"></canvas></div>
+  </section>
+
+  <div class="controls">
+    <button class="btn accent-payload" id="btnPayload" title="Повесить или снять груз 2 кг (клавиша 1)">
+      <span class="key">1</span>
+      <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="#ffb547" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v2M6 8h12l1 11H5L6 8Z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>
+      <span class="lbl">Груз 2 кг<small>повесить / снять</small></span>
+    </button>
+    <button class="btn accent-friction" id="btnFriction" title="Включить или выключить повышенное трение (клавиша 2)">
+      <span class="key">2</span>
+      <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="#9fb8cc" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15h16M4 19h16M7 11h10M9 7h6"/><path d="M12 3v2"/></svg>
+      <span class="lbl">Трение<small>износ редукторов</small></span>
+    </button>
+    <button class="btn accent-push" id="btnPush" title="Внешний толчок (клавиша 3)">
+      <span class="key">3</span>
+      <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="#ff8fb4" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h13"/><path d="m12 7 5 5-5 5"/><path d="M20 5v14"/></svg>
+      <span class="lbl">Толчок<small>внешнее возмущение</small></span>
+    </button>
+    <div class="spacer"></div>
+    <button class="btn ghost" id="btnPause" title="Пауза (пробел)">
+      <span class="key">␣</span>
+      <span class="lbl">Пауза<small id="pauseState">идёт</small></span>
+    </button>
+    <button class="btn ghost" id="btnReset" title="Сбросить сцену (R)">
+      <span class="key">R</span>
+      <span class="lbl">Сброс<small>начать заново</small></span>
+    </button>
+    <div class="hint"><b>Подсказка:</b> добавьте груз — и сравните, кто удержит точность.</div>
+  </div>
+
+</div>
+
+<script>
+(() => {
+'use strict';
+
+/* ============================================================
+   Модель: плоский 2-звенный манипулятор, точечные массы
+   ============================================================ */
+const G0 = 9.81;
+const L1 = 1.0, L2 = 0.8;
+const M1 = 2.0, M2 = 1.5;          // масса звена 1 (в локте), звена 2 (на схвате)
+const I1 = 0.06, I2 = 0.04;        // моменты инерции
+const B_NOM = [0.03, 0.03];        // номинальное вязкое трение
+
+// законы управления
+const LAM = 6.0;
+const KP = 36.0, KD = 12.0;
+const GAM_M = 0.4, GAM_B = 20.0, SIG = 0.002;
+const DT = 1 / 1200;               // шаг физики
+
+function jac(q) {
+  const c1 = Math.cos(q[0]), s1 = Math.sin(q[0]);
+  const c12 = Math.cos(q[0] + q[1]), s12 = Math.sin(q[0] + q[1]);
+  const J1 = [[-L1 * s1, 0], [L1 * c1, 0]];
+  const J2 = [[-L1 * s1 - L2 * s12, -L2 * s12], [L1 * c1 + L2 * c12, L2 * c12]];
+  return { J1, J2 };
+}
+
+function dynamics(q, dq, mp) {
+  const { J1, J2 } = jac(q);
+  const h = 1e-6;
+  const hh = jac([q[0] + dq[0] * h, q[1] + dq[1] * h]);
+  const J1d = [[(hh.J1[0][0] - J1[0][0]) / h, (hh.J1[0][1] - J1[0][1]) / h],
+               [(hh.J1[1][0] - J1[1][0]) / h, (hh.J1[1][1] - J1[1][1]) / h]];
+  const J2d = [[(hh.J2[0][0] - J2[0][0]) / h, (hh.J2[0][1] - J2[0][1]) / h],
+               [(hh.J2[1][0] - J2[1][0]) / h, (hh.J2[1][1] - J2[1][1]) / h]];
+
+  const M = [[I1, 0], [0, I2]];
+  const g = [0, 0];
+  const Cq = [0, 0];
+
+  const pairs = [[M1, J1, J1d], [M2 + mp, J2, J2d]];
+  for (const [m, J, Jd] of pairs) {
+    M[0][0] += m * (J[0][0] * J[0][0] + J[1][0] * J[1][0]);
+    M[0][1] += m * (J[0][0] * J[0][1] + J[1][0] * J[1][1]);
+    M[1][0] = M[0][1];
+    M[1][1] += m * (J[0][1] * J[0][1] + J[1][1] * J[1][1]);
+    g[0] += m * G0 * J[1][0];
+    g[1] += m * G0 * J[1][1];
+    const vx = Jd[0][0] * dq[0] + Jd[0][1] * dq[1];
+    const vy = Jd[1][0] * dq[0] + Jd[1][1] * dq[1];
+    Cq[0] += m * (J[0][0] * vx + J[1][0] * vy);
+    Cq[1] += m * (J[0][1] * vx + J[1][1] * vy);
+  }
+  return { M, g, Cq, J2, J2d };
+}
+
+function solve2(M, r) {
+  const det = M[0][0] * M[1][1] - M[0][1] * M[1][0];
+  return [(M[1][1] * r[0] - M[0][1] * r[1]) / det,
+          (-M[1][0] * r[0] + M[0][0] * r[1]) / det];
+}
+
+function desired(t) {
+  const w1 = 0.7, w2 = 1.1;
+  const q1 = 0.50 + 0.35 * Math.sin(w1 * t);
+  const q1d = 0.35 * w1 * Math.cos(w1 * t);
+  const q1dd = -0.35 * w1 * w1 * Math.sin(w1 * t);
+  const ph = w2 * t + 0.5;
+  const q2 = 0.85 + 0.35 * Math.sin(ph);
+  const q2d = 0.35 * w2 * Math.cos(ph);
+  const q2dd = -0.35 * w2 * w2 * Math.sin(ph);
+  return { q: [q1, q2], dq: [q1d, q2d], ddq: [q1dd, q2dd] };
+}
+
+function tipOf(q) {
+  return [
+    L1 * Math.cos(q[0]) + L2 * Math.cos(q[0] + q[1]),
+    L1 * Math.sin(q[0]) + L2 * Math.sin(q[0] + q[1])
+  ];
+}
+
+class Arm {
+  constructor(adaptive) {
+    this.adaptive = adaptive;
+    const d = desired(0);
+    this.q = d.q.slice();
+    this.dq = d.dq.slice();
+    this.mp = 0;                    // оценка массы груза
+    this.b = B_NOM.slice();         // оценка трения
+    this.learnRate = 0;
+    this.trail = [];
+  }
+
+  control(t) {
+    const q = this.q, dq = this.dq;
+    const d = desired(t);
+    const e = [d.q[0] - q[0], d.q[1] - q[1]];
+    const de = [d.dq[0] - dq[0], d.dq[1] - dq[1]];
+    const s = [de[0] + LAM * e[0], de[1] + LAM * e[1]];
+    const qddR = [d.ddq[0] + KP * e[0] + KD * de[0],
+                  d.ddq[1] + KP * e[1] + KD * de[1]];
+
+    const { M, g, Cq, J2, J2d } = dynamics(q, dq, this.mp);
+    const tau = [
+      M[0][0] * qddR[0] + M[0][1] * qddR[1] + Cq[0] + g[0] + this.b[0] * dq[0],
+      M[1][0] * qddR[0] + M[1][1] * qddR[1] + Cq[1] + g[1] + this.b[1] * dq[1]
+    ];
+
+    if (this.adaptive) {
+      // регрессор полезного груза
+      const wx = J2[0][0] * qddR[0] + J2[0][1] * qddR[1] + J2d[0][0] * dq[0] + J2d[0][1] * dq[1];
+      const wy = J2[1][0] * qddR[0] + J2[1][1] * qddR[1] + J2d[1][0] * dq[0] + J2d[1][1] * dq[1] + G0;
+      const Yp = [J2[0][0] * wx + J2[1][0] * wy,
+                  J2[0][1] * wx + J2[1][1] * wy];
+      const dm = GAM_M * (Yp[0] * s[0] + Yp[1] * s[1] - SIG * this.mp);
+      this.mp = Math.min(Math.max(this.mp + dm, 0), 10);
+
+      let dbAbs = 0;
+      for (let i = 0; i < 2; i++) {
+        const db = GAM_B * (dq[i] * s[i] - SIG * (this.b[i] - B_NOM[i]));
+        this.b[i] = Math.min(Math.max(this.b[i] + db, 0), 30);
+        dbAbs += Math.abs(db);
+      }
+      this.learnRate = (Math.abs(dm) + dbAbs) * 1200;
+    }
+    return tau;
+  }
+
+  step(t, mpTrue, bTrue, ext, dt) {
+    const tau = this.control(t);
+    const { M, g, Cq } = dynamics(this.q, this.dq, mpTrue);
+    const rhs = [
+      tau[0] - Cq[0] - g[0] - bTrue[0] * this.dq[0] + ext[0],
+      tau[1] - Cq[1] - g[1] - bTrue[1] * this.dq[1] + ext[1]
+    ];
+    const qdd = solve2(M, rhs);
+    this.dq[0] += qdd[0] * dt;
+    this.dq[1] += qdd[1] * dt;
+    this.q[0] += this.dq[0] * dt;
+    this.q[1] += this.dq[1] * dt;
+  }
+}
+
+/* ============================================================
+   Состояние демо
+   ============================================================ */
+const state = {
+  t: 0,
+  base: new Arm(false),
+  ai: new Arm(true),
+  mp: 0,
+  friction: false,
+  bTrue: B_NOM.slice(),
+  pushTimer: 0,
+  paused: false,
+  events: [],
+  history: [],
+  massHistory: [],
+  errBase: 0,
+  errAI: 0
+};
+
+function resetState(keepEvents) {
+  state.t = 0;
+  state.base = new Arm(false);
+  state.ai = new Arm(true);
+  state.mp = 0;
+  state.friction = false;
+  state.bTrue = B_NOM.slice();
+  state.pushTimer = 0;
+  state.errBase = 0;
+  state.errAI = 0;
+  state.history.length = 0;
+  state.massHistory.length = 0;
+  if (!keepEvents) state.events.length = 0;
+}
+
+function addEvent(label, kind) {
+  state.events.push({ t: state.t, label, kind });
+  if (state.events.length > 40) state.events.shift();
+}
+
+function togglePayload() {
+  state.mp = state.mp > 0 ? 0 : 2;
+  addEvent(state.mp > 0 ? 'груз 2 кг' : 'груз снят', state.mp > 0 ? 'payload' : 'neutral');
+  toast(state.mp > 0 ? 'Груз 2 кг закреплён на схвате — смотрите на ошибку' : 'Груз снят');
+}
+
+function toggleFriction() {
+  state.friction = !state.friction;
+  state.bTrue = state.friction ? [8, 5] : B_NOM.slice();
+  addEvent(state.friction ? 'трение' : 'трение норма', state.friction ? 'friction' : 'neutral');
+  toast(state.friction ? 'Трение в редукторах повышено' : 'Трение вернулось к норме');
+}
+
+function doPush() {
+  state.pushTimer = 0.12;
+  addEvent('толчок', 'push');
+  toast('Внешний толчок по первому звену');
+}
+
+/* ============================================================
+   Шаг симуляции
+   ============================================================ */
+let recAcc = 0;
+
+function stepSim() {
+  state.t += DT;
+
+  let ext = [0, 0];
+  if (state.pushTimer > 0) {
+    ext = [34, 0];
+    state.pushTimer -= DT;
+  }
+
+  state.base.step(state.t, state.mp, state.bTrue, ext, DT);
+  state.ai.step(state.t, state.mp, state.bTrue, ext, DT);
+
+  // запись ошибки (по кончику схвата)
+  recAcc += DT;
+  if (recAcc >= 1 / 60) {
+    recAcc = 0;
+    const d = desired(state.t);
+    const td = tipOf(d.q);
+    const tb = tipOf(state.base.q);
+    const ta = tipOf(state.ai.q);
+    state.errBase = Math.hypot(tb[0] - td[0], tb[1] - td[1]) * 100;
+    state.errAI = Math.hypot(ta[0] - td[0], ta[1] - td[1]) * 100;
+    state.history.push({ t: state.t, eb: state.errBase, ea: state.errAI });
+    state.massHistory.push({ t: state.t, m: state.ai.mp, truth: state.mp });
+
+    const cut = state.t - 20;
+    while (state.history.length && state.history[0].t < cut) state.history.shift();
+    while (state.massHistory.length && state.massHistory[0].t < cut) state.massHistory.shift();
+
+    const tbt = tipOf(state.base.q);
+    if (state.base.trail.length === 0 ||
+        Math.hypot(tbt[0] - state.base.trail[state.base.trail.length - 1][0],
+                   tbt[1] - state.base.trail[state.base.trail.length - 1][1]) > 0.004) {
+      state.base.trail.push(tbt);
+      if (state.base.trail.length > 150) state.base.trail.shift();
+    }
+    const tat = tipOf(state.ai.q);
+    if (state.ai.trail.length === 0 ||
+        Math.hypot(tat[0] - state.ai.trail[state.ai.trail.length - 1][0],
+                   tat[1] - state.ai.trail[state.ai.trail.length - 1][1]) > 0.004) {
+      state.ai.trail.push(tat);
+      if (state.ai.trail.length > 150) state.ai.trail.shift();
+    }
+  }
+}
+
+/* ============================================================
+   Отрисовка сцены
+   ============================================================ */
+function fit(cv) {
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const w = cv.clientWidth, h = cv.clientHeight;
+  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
+    cv.width = Math.round(w * dpr);
+    cv.height = Math.round(h * dpr);
+  }
+  const ctx = cv.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return { ctx, w, h };
+}
+
+const cvBase = document.getElementById('cvBase');
+const cvAI = document.getElementById('cvAI');
+const cvErr = document.getElementById('cvErr');
+const cvMass = document.getElementById('cvMass');
+
+function drawScene(cv, arm, accent, withPayload, label) {
+  const { ctx, w, h } = fit(cv);
+  ctx.clearRect(0, 0, w, h);
+
+  const s = Math.min(w * 0.42, h * 0.52);
+  const bx = w * 0.24, by = h * 0.85;
+  const X = x => bx + s * x;
+  const Y = y => by - s * y;
+
+  // фоновая сетка
+  ctx.save();
+  ctx.fillStyle = 'rgba(120,165,205,.07)';
+  const gap = Math.max(18, Math.round(w / 28));
+  for (let x = (bx % gap); x < w; x += gap) {
+    for (let y = (by % gap); y < h; y += gap) {
+      ctx.beginPath(); ctx.arc(x, y, 1, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  ctx.restore();
+
+  // земля
+  const grd = ctx.createLinearGradient(0, by, 0, h);
+  grd.addColorStop(0, 'rgba(110,150,190,.10)');
+  grd.addColorStop(1, 'rgba(110,150,190,0)');
+  ctx.fillStyle = grd;
+  ctx.fillRect(0, by, w, h - by);
+
+  const d = desired(state.t);
+  const target = tipOf(d.q);
+
+  // цель
+  ctx.save();
+  ctx.translate(X(target[0]), Y(target[1]));
+  ctx.strokeStyle = 'rgba(127,200,255,.85)';
+  ctx.lineWidth = 1.4;
+  ctx.setLineDash([4, 4]);
+  ctx.beginPath(); ctx.arc(0, 0, s * 0.075, 0, Math.PI * 2); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.strokeStyle = 'rgba(127,200,255,.55)';
+  ctx.beginPath();
+  ctx.moveTo(-s * 0.11, 0); ctx.lineTo(-s * 0.035, 0);
+  ctx.moveTo(s * 0.035, 0); ctx.lineTo(s * 0.11, 0);
+  ctx.moveTo(0, -s * 0.11); ctx.lineTo(0, -s * 0.035);
+  ctx.moveTo(0, s * 0.035); ctx.lineTo(0, s * 0.11);
+  ctx.stroke();
+  ctx.restore();
+
+  // след схвата
+  if (arm.trail.length > 1) {
+    ctx.save();
+    ctx.lineCap = 'round';
+    for (let i = 1; i < arm.trail.length; i++) {
+      const a = (i / arm.trail.length) * 0.45;
+      ctx.strokeStyle = hexA(accent, a);
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(X(arm.trail[i - 1][0]), Y(arm.trail[i - 1][1]));
+      ctx.lineTo(X(arm.trail[i][0]), Y(arm.trail[i][1]));
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // пьедестал
+  ctx.save();
+  ctx.fillStyle = '#16232f';
+  ctx.strokeStyle = '#243849';
+  ctx.lineWidth = 1.5;
+  roundRect(ctx, bx - s * 0.15, by - s * 0.01, s * 0.30, s * 0.10, s * 0.02);
+  ctx.fill(); ctx.stroke();
+  ctx.fillStyle = 'rgba(0,0,0,.35)';
+  ctx.beginPath();
+  ctx.ellipse(bx, by + s * 0.10, s * 0.17, s * 0.035, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // звенья
+  const q1 = arm.q[0], q2 = arm.q[1];
+  const ex = L1 * Math.cos(q1), ey = L1 * Math.sin(q1);
+  const tx = ex + L2 * Math.cos(q1 + q2), ty = ey + L2 * Math.sin(q1 + q2);
+
+  const lw1 = s * 0.135, lw2 = s * 0.092;
+
+  strokeLimb(ctx, X(0), Y(0), X(ex), Y(ey), lw1, accent);
+  strokeLimb(ctx, X(ex), Y(ey), X(tx), Y(ty), lw2, accent);
+
+  // шарниры
+  joint(ctx, X(0), Y(0), s * 0.062, accent);
+  joint(ctx, X(ex), Y(ey), s * 0.052, accent);
+
+  // схват
+  drawGripper(ctx, X(tx), Y(ty), q1 + q2, s, accent, withPayload);
+
+  // груз
+  if (withPayload && state.mp > 0.05) {
+    drawCrate(ctx, X(tx), Y(ty), q1 + q2, s);
+  }
+
+  // вектор ошибки
+  const errPx = Math.hypot(X(tx) - X(target[0]), Y(ty) - Y(target[1]));
+  if (errPx > s * 0.03) {
+    ctx.save();
+    ctx.strokeStyle = hexA(accent, .75);
+    ctx.lineWidth = 1.3;
+    ctx.setLineDash([3, 4]);
+    ctx.beginPath();
+    ctx.moveTo(X(tx), Y(ty));
+    ctx.lineTo(X(target[0]), Y(target[1]));
+    ctx.stroke();
+    ctx.setLineDash([]);
+    const cm = Math.hypot(tx - target[0], ty - target[1]) * 100;
+    const mx = (X(tx) + X(target[0])) / 2, my = (Y(ty) + Y(target[1])) / 2;
+    ctx.font = '600 11px system-ui, sans-serif';
+    ctx.fillStyle = hexA(accent, .95);
+    ctx.textAlign = 'center';
+    ctx.fillText(cm.toFixed(0) + ' см', mx, my - 8);
+    ctx.restore();
+  }
+
+  // толчок
+  if (state.pushTimer > 0) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255,143,180,.9)';
+    ctx.fillStyle = 'rgba(255,143,180,.9)';
+    ctx.lineWidth = 2.2;
+    const r = s * 0.34;
+    ctx.beginPath();
+    ctx.arc(bx, by, r, -0.75, 0.15);
+    ctx.stroke();
+    const ang = 0.15;
+    const ax = bx + r * Math.cos(ang), ay = by + r * Math.sin(ang);
+    ctx.beginPath();
+    ctx.moveTo(ax + 6, ay - 1);
+    ctx.lineTo(ax - 5, ay + 6);
+    ctx.lineTo(ax - 7, ay - 2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.font = '600 10.5px system-ui, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText('толчок', bx + r + 10, by + 6);
+    ctx.restore();
+  }
+
+  // подпись режима
+  ctx.save();
+  ctx.font = '600 10.5px system-ui, sans-serif';
+  ctx.fillStyle = 'rgba(138,161,181,.75)';
+  ctx.textAlign = 'left';
+  ctx.fillText(label, 12, h - 12);
+  ctx.restore();
+}
+
+function strokeLimb(ctx, x1, y1, x2, y2, width, color) {
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = '#03070b';
+  ctx.lineWidth = width + 7;
+  ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,.22)';
+  ctx.lineWidth = Math.max(2, width * 0.18);
+  ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+  ctx.restore();
+}
+
+function joint(ctx, x, y, r, color) {
+  ctx.save();
+  ctx.fillStyle = '#03070b';
+  ctx.beginPath(); ctx.arc(x, y, r + 3, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = color;
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,.35)';
+  ctx.beginPath(); ctx.arc(x - r * .28, y - r * .28, r * .32, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+
+function drawGripper(ctx, x, y, ang, s, color, open) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(-ang);
+  const len = s * 0.10, off = s * 0.055;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = Math.max(3, s * 0.024);
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(0, -off - 2); ctx.lineTo(len, -off);
+  ctx.moveTo(0, off + 2); ctx.lineTo(len, off);
+  ctx.stroke();
+  // основание схвата
+  ctx.fillStyle = '#0a141d';
+  ctx.strokeStyle = hexA(color, .55);
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.arc(0, 0, s * 0.045, 0, Math.PI * 2);
+  ctx.fill(); ctx.stroke();
+  ctx.restore();
+}
+
+function drawCrate(ctx, x, y, ang, s) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(-ang);
+  const size = s * 0.155;
+  const box = s * 0.20;
+  const cx = size + box / 2;
+  ctx.shadowColor = 'rgba(255,181,71,.45)';
+  ctx.shadowBlur = 14;
+  ctx.fillStyle = '#c98a2e';
+  roundRect(ctx, cx - box / 2, -box / 2, box, box, s * 0.016);
+  ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.strokeStyle = 'rgba(255,214,150,.85)';
+  ctx.lineWidth = 1.5;
+  roundRect(ctx, cx - box / 2, -box / 2, box, box, s * 0.016);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(90,50,10,.55)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(cx - box / 2, 0); ctx.lineTo(cx + box / 2, 0);
+  ctx.moveTo(cx, -box / 2); ctx.lineTo(cx, box / 2);
+  ctx.stroke();
+  ctx.font = '700 ' + Math.max(8, Math.round(s * 0.055)) + 'px system-ui, sans-serif';
+  ctx.fillStyle = '#2c1804';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('2кг', cx, 0);
+  ctx.restore();
+}
+
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function hexA(hex, a) {
+  const n = parseInt(hex.slice(1), 16);
+  const r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+  return 'rgba(' + r + ',' + g + ',' + b + ',' + a + ')';
+}
+
+/* ============================================================
+   График ошибки
+   ============================================================ */
+function drawErrorChart() {
+  const { ctx, w, h } = fit(cvErr);
+  ctx.clearRect(0, 0, w, h);
+  const padL = 44, padR = 12, padT = 10, padB = 20;
+  const x0 = padL, x1 = w - padR, y0 = padT, y1 = h - padB;
+
+  const span = 15;
+  const t1 = Math.max(span, state.t);
+  const t0 = t1 - span;
+  const X = t => x0 + (t - t0) / span * (x1 - x0);
+
+  const visible = state.history.filter(p => p.t >= t0);
+  let maxErr = 10;
+  for (const p of visible) {
+    if (p.eb > maxErr) maxErr = p.eb;
+    if (p.ea > maxErr) maxErr = p.ea;
+  }
+  const yMax = Math.max(10, Math.ceil(maxErr / 10) * 10);
+  const Y = v => y1 - Math.min(1, v / yMax) * (y1 - y0);
+
+  // сетка
+  ctx.save();
+  ctx.font = '10px system-ui, sans-serif';
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'middle';
+  const step = yMax <= 20 ? 5 : 10;
+  for (let v = 0; v <= yMax; v += step) {
+    const y = Y(v);
+    ctx.strokeStyle = v === 0 ? 'rgba(120,160,200,.30)' : 'rgba(120,160,200,.10)';
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x1, y); ctx.stroke();
+    ctx.fillStyle = 'rgba(138,161,181,.65)';
+    ctx.fillText(String(v), x0 - 8, y);
+  }
+  // отметки времени
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  for (let k = 0; k <= 3; k++) {
+    const tt = t0 + span * k / 3;
+    const x = X(tt);
+    ctx.strokeStyle = 'rgba(120,160,200,.10)';
+    ctx.beginPath(); ctx.moveTo(x, y0); ctx.lineTo(x, y1); ctx.stroke();
+    ctx.fillStyle = 'rgba(138,161,181,.5)';
+    ctx.fillText(Math.max(0, tt).toFixed(0) + ' с', x, y1 + 4);
+  }
+  ctx.restore();
+
+  // события
+  ctx.save();
+  for (const ev of state.events) {
+    if (ev.t < t0 || ev.t > t1) continue;
+    const x = X(ev.t);
+    const col = ev.kind === 'payload' ? '255,181,71'
+              : ev.kind === 'friction' ? '159,184,204'
+              : ev.kind === 'push' ? '255,143,180'
+              : '120,150,175';
+    ctx.strokeStyle = 'rgba(' + col + ',.25)';
+    ctx.setLineDash([2, 4]);
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(x, y0); ctx.lineTo(x, y1); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = 'rgba(' + col + ',.85)';
+    ctx.font = '600 9.5px system-ui, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillText(ev.label, Math.min(x + 4, x1 - 40), y0 + 1);
+  }
+  ctx.restore();
+
+  // линии
+  drawSeries(ctx, visible, p => p.eb, X, Y, '#ff5f6d', 2);
+  drawSeries(ctx, visible, p => p.ea, X, Y, '#3ee08b', 2.2);
+}
+
+function drawSeries(ctx, data, get, X, Y, color, width) {
+  if (data.length < 2) return;
+  ctx.save();
+  ctx.lineWidth = width;
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = color;
+  ctx.shadowColor = hexA(color, .35);
+  ctx.shadowBlur = 6;
+  ctx.beginPath();
+  let started = false;
+  for (const p of data) {
+    const x = X(p.t), y = Y(get(p));
+    if (!started) { ctx.moveTo(x, y); started = true; }
+    else ctx.lineTo(x, y);
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
+/* ============================================================
+   Мини-график оценки массы
+   ============================================================ */
+function drawMassChart() {
+  const { ctx, w, h } = fit(cvMass);
+  ctx.clearRect(0, 0, w, h);
+  const padL = 8, padR = 30, padT = 8, padB = 8;
+  const x0 = padL, x1 = w - padR, y0 = padT, y1 = h - padB;
+
+  const span = 15;
+  const t1 = Math.max(span, state.t);
+  const t0 = t1 - span;
+  const X = t => x0 + (t - t0) / span * (x1 - x0);
+  const yMax = 4;
+  const Y = v => y1 - Math.min(1, v / yMax) * (y1 - y0);
+
+  ctx.save();
+  ctx.strokeStyle = 'rgba(120,160,200,.10)';
+  ctx.lineWidth = 1;
+  for (let v = 0; v <= yMax; v += 1) {
+    ctx.beginPath(); ctx.moveTo(x0, Y(v)); ctx.lineTo(x1, Y(v)); ctx.stroke();
+  }
+  ctx.font = '9px system-ui, sans-serif';
+  ctx.fillStyle = 'rgba(138,161,181,.6)';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('4 кг', x1 + 4, Y(4));
+  ctx.fillText('0', x0, y1 + 1);
+
+  const data = state.massHistory.filter(p => p.t >= t0);
+  // истинная масса (ступенькой)
+  if (data.length > 1) {
+    ctx.strokeStyle = 'rgba(255,181,71,.55)';
+    ctx.setLineDash([3, 3]);
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    let started = false;
+    for (const p of data) {
+      const x = X(p.t), y = Y(p.truth);
+      if (!started) { ctx.moveTo(x, y); started = true; }
+      else ctx.lineTo(x, Y(p.truth));
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  // оценка
+  if (data.length > 1) {
+    ctx.strokeStyle = '#3ee08b';
+    ctx.lineWidth = 1.8;
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    let started = false;
+    for (const p of data) {
+      const x = X(p.t), y = Y(p.m);
+      if (!started) { ctx.moveTo(x, y); started = true; }
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/* ============================================================
+   UI
+   ============================================================ */
+const el = {
+  clock: document.getElementById('clock'),
+  toast: document.getElementById('toast'),
+  errBase: document.getElementById('errBase'),
+  errAI: document.getElementById('errAI'),
+  massVal: document.getElementById('massVal'),
+  massTrue: document.getElementById('massTrue'),
+  massChip: document.getElementById('massChip'),
+  learnChip: document.getElementById('learnChip'),
+  learnText: document.getElementById('learnText'),
+  pauseState: document.getElementById('pauseState')
+};
+
+let toastTimer = null;
+function toast(msg) {
+  el.toast.textContent = msg;
+  el.toast.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.toast.classList.remove('show'), 2800);
+}
+
+function updateUI() {
+  el.clock.textContent = state.t.toFixed(1);
+  el.errBase.textContent = state.errBase.toFixed(1);
+  el.errAI.textContent = state.errAI.toFixed(1);
+
+  const m = state.ai.mp;
+  el.massVal.textContent = m.toFixed(2);
+  el.massChip.textContent = m.toFixed(2);
+  el.massTrue.textContent = state.mp.toFixed(1) + ' кг';
+
+  const learning = state.t > 0.5 && state.ai.learnRate > 0.25;
+  el.learnChip.classList.toggle('on', learning);
+  el.learnText.textContent = learning ? 'ИИ учится…' : 'модель стабильна';
+  el.pauseState.textContent = state.paused ? 'на паузе' : 'идёт';
+}
+
+function render() {
+  drawScene(cvBase, state.base, '#ff5f6d', false, 'PD · без обучения');
+  drawScene(cvAI, state.ai, '#3ee08b', true, 'ИИ · адаптация онлайн');
+  drawErrorChart();
+  drawMassChart();
+  updateUI();
+}
+
+/* ============================================================
+   Главный цикл
+   ============================================================ */
+let last = performance.now();
+let acc = 0;
+
+function frame(now) {
+  let dtReal = (now - last) / 1000;
+  last = now;
+  if (dtReal > 0.1) dtReal = 0.1;
+  if (!state.paused) {
+    acc += dtReal;
+    let steps = 0;
+    while (acc >= DT && steps < 240) {
+      stepSim();
+      acc -= DT;
+      steps++;
+    }
+    if (!Number.isFinite(state.ai.q[0]) || !Number.isFinite(state.base.q[0])) {
+      resetState(true);
+      toast('Симуляция сброшена');
+    }
+  }
+  render();
+  requestAnimationFrame(frame);
+}
+
+/* ============================================================
+   Обработчики
+   ============================================================ */
+document.getElementById('btnPayload').addEventListener('click', togglePayload);
+document.getElementById('btnFriction').addEventListener('click', toggleFriction);
+document.getElementById('btnPush').addEventListener('click', doPush);
+
+document.getElementById('btnPause').addEventListener('click', () => {
+  state.paused = !state.paused;
+  updateUI();
+});
+
+document.getElementById('btnReset').addEventListener('click', () => {
+  resetState(false);
+  acc = 0;
+  toast('Сцена сброшена');
+  updateUI();
+});
+
+window.addEventListener('keydown', (e) => {
+  if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+  if (e.code === 'Digit1' || e.code === 'Numpad1') { e.preventDefault(); togglePayload(); }
+  else if (e.code === 'Digit2' || e.code === 'Numpad2') { e.preventDefault(); toggleFriction(); }
+  else if (e.code === 'Digit3' || e.code === 'Numpad3') { e.preventDefault(); doPush(); }
+  else if (e.code === 'KeyR') { e.preventDefault(); resetState(false); acc = 0; }
+  else if (e.code === 'Space') {
+    e.preventDefault();
+    state.paused = !state.paused;
+    updateUI();
+  }
+});
+
+/* отладочный хук для проверки */
+window.__demo = {
+  state,
+  togglePayload,
+  toggleFriction,
+  doPush,
+  reset: () => { resetState(false); acc = 0; },
+  info: () => ({
+    t: state.t,
+    errBase: state.errBase,
+    errAI: state.errAI,
+    mpHat: state.ai.mp,
+    mp: state.mp,
+    friction: state.friction,
+    bHat: state.ai.b.slice(),
+    paused: state.paused,
+    finite: Number.isFinite(state.ai.q[0]) && Number.isFinite(state.ai.q[1])
+  })
+};
+
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
